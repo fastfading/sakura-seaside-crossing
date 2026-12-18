@@ -1,0 +1,9 @@
+node_modules/
+dist/
+/index.html
+/shots/*.png
+/shots/*.json
+/wechat-moments/
+.DS_Store
+*.log
+/preview.png
