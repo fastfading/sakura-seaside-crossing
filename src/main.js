@@ -10,6 +10,7 @@ import { buildGreenery } from './greenery.js';
 import { buildVan } from './van.js';
 import { buildTrain } from './train.js';
 import { smoothstep, clamp, lerp, canvasTex, mulberry32, rr, TAU } from './utils.js';
+import { createMusic, renderMusicStats } from './music.js';
 
 // ------------------------------------------------------------------------------
 // Renderer / scene / camera
@@ -253,6 +254,44 @@ const van = buildVan(scene);
 const train = buildTrain(scene, railway.rf);
 
 // ------------------------------------------------------------------------------
+// Music: gentle procedural dusk loop + the single UI switch (default ON)
+// Browsers require a user gesture before audio may start, so the first click,
+// drag, wheel or key press on the scene unlocks it while the switch already reads ON.
+// ------------------------------------------------------------------------------
+const musicBtn = document.getElementById('music-toggle');
+function syncMusicUI(st) {
+  const on = !!st.enabled, playing = !!st.playing;
+  musicBtn.dataset.on = String(on);
+  musicBtn.dataset.playing = String(playing);
+  musicBtn.setAttribute('aria-pressed', String(on));
+  const stateEl = musicBtn.querySelector('.mt-state');
+  if (stateEl) stateEl.textContent = on ? 'ON' : 'OFF';
+  if (!on) {
+    musicBtn.title = '背景音乐：关（点击开启）';
+    musicBtn.setAttribute('aria-label', '打开背景音乐');
+  } else if (playing) {
+    musicBtn.title = '背景音乐：开（点击关闭）';
+    musicBtn.setAttribute('aria-label', '关闭背景音乐');
+  } else {
+    musicBtn.title = '背景音乐已开启 · 点击或拖动画面开始播放（点击开关可关闭）';
+    musicBtn.setAttribute('aria-label', '背景音乐已开启，等待首次交互播放；点击开关可关闭');
+  }
+}
+const music = createMusic({ onChange: syncMusicUI });
+syncMusicUI(music.state());
+musicBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); music.toggle(); });
+function unlockMusic(e) {
+  if (e && e.target && e.target.closest && e.target.closest('#music-toggle')) return;
+  music.unlock();
+}
+window.addEventListener('pointerdown', unlockMusic, { capture: true, passive: true });
+window.addEventListener('wheel', unlockMusic, { capture: true, passive: true });
+window.addEventListener('keydown', (e) => {
+  if (e.target && e.target.closest && e.target.closest('#music-toggle')) return;
+  music.unlock();
+}, { capture: true });
+
+// ------------------------------------------------------------------------------
 // Timeline: idle → warning → gate down → cream train passes → gate up → idle
 // ------------------------------------------------------------------------------
 const CYCLE = 27.0;
@@ -393,5 +432,8 @@ window.__diorama = {
     controls.target.copy(tar); controls.update();
   },
   reset() { camera.position.copy(homePos()); controls.target.copy(HOME.target); controls.update(); },
+  musicState() { return music.state(); },
+  musicToggle() { return music.toggle(); },
+  musicTest(sec = 22) { return renderMusicStats(sec); },
   renderer, scene, camera, controls,
 };

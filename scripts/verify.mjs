@@ -36,6 +36,7 @@ const home = await page.evaluate(() => ({
   fps: window.__diorama.fps,
   info: window.__diorama.renderer.info.render,
 }));
+const musicBefore = await page.evaluate(() => window.__diorama.musicState());
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 // --- real pointer interaction test ---
@@ -46,6 +47,8 @@ await page.mouse.up({ button: 'left' });
 await page.waitForTimeout(450);
 const afterRotate = await page.evaluate(() => window.__diorama.camera.position.toArray());
 const rotateDelta = dist(afterRotate, home.pos);
+const musicAfterGesture = await page.evaluate(() => window.__diorama.musicState());
+const musicStats = await page.evaluate(() => window.__diorama.musicTest(12));
 
 const distBeforeZoom = await page.evaluate(() => window.__diorama.camera.position.distanceTo(window.__diorama.controls.target));
 await page.mouse.move(900, 600);
@@ -75,6 +78,26 @@ await page.keyboard.press('r');
 await page.waitForTimeout(1100);
 const afterR = await page.evaluate(() => window.__diorama.camera.position.toArray());
 const resetRDelta = dist(afterR, home.pos);
+
+// --- music switch: on by default, click → OFF (suspend), click again → ON (resume) ---
+const btn = page.locator('#music-toggle');
+const readMusicUI = () => page.evaluate(() => ({
+  state: window.__diorama.musicState(),
+  label: document.querySelector('#music-toggle .mt-state').textContent,
+  pressed: document.querySelector('#music-toggle').getAttribute('aria-pressed'),
+  dataOn: document.querySelector('#music-toggle').dataset.on,
+  dataPlaying: document.querySelector('#music-toggle').dataset.playing,
+}));
+const musicOnDefault = await readMusicUI();
+await btn.click();
+await page.waitForTimeout(800);
+const musicOff = await readMusicUI();
+await page.evaluate(() => { window.__diorama.reset(); window.__diorama.jumpTo(17.5); });
+await page.waitForTimeout(900);
+await page.screenshot({ path: path.join(OUT, '13_music_switch_off.png'), type: 'png' });
+await btn.click();
+await page.waitForTimeout(900);
+const musicOnAgain = await readMusicUI();
 
 // --- timeline checks ---
 const timeline = {};
@@ -115,6 +138,7 @@ await shot('12_hero_golden_hour.png', 0.0, null, 0.05);
 const result = {
   domInfo, home: { fps: home.fps, info: home.info },
   interactions: { rotateDelta: +rotateDelta.toFixed(3), distBeforeZoom: +distBeforeZoom.toFixed(2), distAfterZoom: +distAfterZoom.toFixed(2), panDelta: +panDelta.toFixed(3), resetDelta: +resetDelta.toFixed(3), resetRDelta: +resetRDelta.toFixed(3) },
+  music: { beforeGesture: musicBefore, afterGesture: musicAfterGesture, stats: musicStats, default: musicOnDefault, off: musicOff, onAgain: musicOnAgain },
   timeline,
   fpsLater: +fpsLater.toFixed(1),
   requests,

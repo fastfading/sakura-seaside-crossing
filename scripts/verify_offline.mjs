@@ -27,15 +27,24 @@ const browser = await chromium.launch({ executablePath: exe, headless: true, arg
 {
   const { ctx, page, errors, warnings, requests, failed } = await openPage(browser, { viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
   const dom = await page.evaluate(() => ({ children: [...document.body.children].map(e => e.tagName + (e.id ? '#' + e.id : '')), text: (document.body.innerText || '').trim() }));
+  const musicBefore = await page.evaluate(() => window.__diorama.musicState());
   const before = await page.evaluate(() => window.__diorama.camera.position.toArray());
   await page.mouse.move(760, 500); await page.mouse.down(); await page.mouse.move(960, 560, { steps: 10 }); await page.mouse.up();
   await page.waitForTimeout(400);
+  const musicAfter = await page.evaluate(() => window.__diorama.musicState());
+  const box = await page.locator('#music-toggle').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(700);
+  const musicOff = await page.evaluate(() => window.__diorama.musicState());
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(700);
+  const musicOn = await page.evaluate(() => window.__diorama.musicState());
   const after = await page.evaluate(() => window.__diorama.camera.position.toArray());
   const delta = Math.hypot(after[0] - before[0], after[1] - before[1], after[2] - before[2]);
   await page.evaluate(() => { window.__diorama.reset(); window.__diorama.jumpTo(17.5); });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'shots/offline_desktop.png' });
-  report.desktop = { dom, rotateDelta: +delta.toFixed(2), requests, failed, errors, warnings, fps: await page.evaluate(() => +window.__diorama.fps.toFixed(1)) };
+  report.desktop = { dom, rotateDelta: +delta.toFixed(2), music: { before: musicBefore, afterGesture: musicAfter, off: musicOff, onAgain: musicOn }, requests, failed, errors, warnings, fps: await page.evaluate(() => +window.__diorama.fps.toFixed(1)) };
   await ctx.close();
 }
 
