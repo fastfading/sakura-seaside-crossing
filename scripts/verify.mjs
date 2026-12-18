@@ -36,7 +36,7 @@ const home = await page.evaluate(() => ({
   fps: window.__diorama.fps,
   info: window.__diorama.renderer.info.render,
 }));
-const musicBefore = await page.evaluate(() => window.__diorama.musicState());
+const musicBefore = await page.evaluate(() => window.__diorama.audioState());
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 // --- real pointer interaction test ---
@@ -47,7 +47,7 @@ await page.mouse.up({ button: 'left' });
 await page.waitForTimeout(450);
 const afterRotate = await page.evaluate(() => window.__diorama.camera.position.toArray());
 const rotateDelta = dist(afterRotate, home.pos);
-const musicAfterGesture = await page.evaluate(() => window.__diorama.musicState());
+const musicAfterGesture = await page.evaluate(() => window.__diorama.audioState());
 const musicStats = await page.evaluate(() => window.__diorama.musicTest(12));
 
 const distBeforeZoom = await page.evaluate(() => window.__diorama.camera.position.distanceTo(window.__diorama.controls.target));
@@ -79,8 +79,9 @@ await page.waitForTimeout(1100);
 const afterR = await page.evaluate(() => window.__diorama.camera.position.toArray());
 const resetRDelta = dist(afterR, home.pos);
 
-// --- music switch: on by default, click → OFF (suspend), click again → ON (resume) ---
+// --- audio switches: both default ON; music OFF suspends only music; SFX OFF only SFX ---
 const btn = page.locator('#music-toggle');
+const sfxBtn = page.locator('#sfx-toggle');
 const readMusicUI = () => page.evaluate(() => ({
   state: window.__diorama.musicState(),
   label: document.querySelector('#music-toggle .mt-state').textContent,
@@ -88,7 +89,15 @@ const readMusicUI = () => page.evaluate(() => ({
   dataOn: document.querySelector('#music-toggle').dataset.on,
   dataPlaying: document.querySelector('#music-toggle').dataset.playing,
 }));
+const readSfxUI = () => page.evaluate(() => ({
+  state: window.__diorama.sfxState(),
+  label: document.querySelector('#sfx-toggle .mt-state').textContent,
+  pressed: document.querySelector('#sfx-toggle').getAttribute('aria-pressed'),
+  dataOn: document.querySelector('#sfx-toggle').dataset.on,
+  dataPlaying: document.querySelector('#sfx-toggle').dataset.playing,
+}));
 const musicOnDefault = await readMusicUI();
+const sfxOnDefault = await readSfxUI();
 await btn.click();
 await page.waitForTimeout(800);
 const musicOff = await readMusicUI();
@@ -98,6 +107,15 @@ await page.screenshot({ path: path.join(OUT, '13_music_switch_off.png'), type: '
 await btn.click();
 await page.waitForTimeout(900);
 const musicOnAgain = await readMusicUI();
+await sfxBtn.click();
+await page.waitForTimeout(650);
+const sfxOff = await readSfxUI();
+await page.evaluate(() => { window.__diorama.reset(); window.__diorama.jumpTo(17.5); });
+await page.waitForTimeout(900);
+await page.screenshot({ path: path.join(OUT, '14_sfx_switch_off.png'), type: 'png' });
+await sfxBtn.click();
+await page.waitForTimeout(900);
+const sfxOnAgain = await readSfxUI();
 
 // --- timeline checks ---
 const timeline = {};
@@ -111,6 +129,16 @@ await page.evaluate(() => window.__diorama.jumpTo(14.2)); await page.waitForTime
 timeline.rising = await page.evaluate(() => window.__diorama.getCars());
 await page.evaluate(() => window.__diorama.jumpTo(17.5)); await page.waitForTimeout(420);
 timeline.idle = await page.evaluate(() => window.__diorama.getCars());
+// --- SFX timeline triggers: alarm strikes, horn as train approaches, wheel clacks, gate clunks ---
+await page.evaluate(() => window.__diorama.jumpTo(2.45)); await page.waitForTimeout(750);
+await page.evaluate(() => window.__diorama.jumpTo(4.35)); await page.waitForTimeout(450);
+await page.evaluate(() => window.__diorama.jumpTo(6.98)); await page.waitForTimeout(450);
+await page.evaluate(() => window.__diorama.jumpTo(7.0)); await page.waitForTimeout(950);
+await page.evaluate(() => window.__diorama.jumpTo(8.6)); await page.waitForTimeout(950);
+await page.evaluate(() => window.__diorama.jumpTo(13.6)); await page.waitForTimeout(500);
+await page.evaluate(() => window.__diorama.jumpTo(16.25)); await page.waitForTimeout(500);
+const sfxCounts = await page.evaluate(() => window.__diorama.sfxCounts());
+const audioAfterTimeline = await page.evaluate(() => window.__diorama.audioState());
 const fpsLater = await page.evaluate(() => window.__diorama.fps);
 
 // --- screenshots at several camera angles / phases ---
@@ -139,6 +167,7 @@ const result = {
   domInfo, home: { fps: home.fps, info: home.info },
   interactions: { rotateDelta: +rotateDelta.toFixed(3), distBeforeZoom: +distBeforeZoom.toFixed(2), distAfterZoom: +distAfterZoom.toFixed(2), panDelta: +panDelta.toFixed(3), resetDelta: +resetDelta.toFixed(3), resetRDelta: +resetRDelta.toFixed(3) },
   music: { beforeGesture: musicBefore, afterGesture: musicAfterGesture, stats: musicStats, default: musicOnDefault, off: musicOff, onAgain: musicOnAgain },
+  sfx: { default: sfxOnDefault, off: sfxOff, onAgain: sfxOnAgain, countsAfterTimeline: sfxCounts, stateAfterTimeline: audioAfterTimeline },
   timeline,
   fpsLater: +fpsLater.toFixed(1),
   requests,

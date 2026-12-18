@@ -30,7 +30,7 @@ const min = await build({
   legalComments: 'none',
 });
 let js = min.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const singleHtml = template.replace('<script src="__APP_SCRIPT__"></script>', '<script>\n' + js + '\n</script>');
+const singleHtml = template.replace('<script src="__APP_SCRIPT__"></script>', () => '<script>\n' + js + '\n</script>');
 fs.writeFileSync(path.join(root, 'web/index.html'), singleHtml);
 fs.writeFileSync(path.join(root, 'dist/index.html'), singleHtml);
 
