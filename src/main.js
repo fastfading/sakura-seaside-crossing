@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SUN_DIR, PALETTE, rfToWorld } from './config.js';
+import { SUN_DIR, PALETTE } from './config.js';
 import { buildSeaside } from './seaside.js';
 import { buildRailway } from './railway.js';
 import { buildCrossing } from './crossing.js';
@@ -10,7 +10,7 @@ import { buildGreenery } from './greenery.js';
 import { buildVan } from './van.js';
 import { buildTrain } from './train.js';
 import { smoothstep, clamp, lerp, canvasTex, mulberry32, rr, TAU } from './utils.js';
-import { createAudio, renderMusicStats } from './music.js';
+import { createMusic, renderMusicStats } from './music.js';
 
 // ------------------------------------------------------------------------------
 // Renderer / scene / camera
@@ -254,66 +254,58 @@ const van = buildVan(scene);
 const train = buildTrain(scene, railway.rf);
 
 // ------------------------------------------------------------------------------
-// Sound: original procedural soundtrack + level-crossing sound effects.
-// Both channels default to ON. Browsers (and WeChat's in-app browser) require a
-// user gesture before audio may start, so the first touch / click / drag / wheel /
-// key press anywhere — or a tap on the gently pulsing switch — unlocks the shared
-// AudioContext. No audio files, no network requests.
+// Music: original procedural dusk loop + the single switch (default ON).
+// Browsers (and WeChat's webview) require a user gesture before audio may start,
+// so the first touch / click / drag / wheel / key press anywhere — or a tap on the
+// gently pulsing switch — unlocks the AudioContext. No audio files, no requests.
 // ------------------------------------------------------------------------------
 const musicBtn = document.getElementById('music-toggle');
-const sfxBtn = document.getElementById('sfx-toggle');
-function syncAudioUI(st) {
-  const m = st.music, s = st.sfx;
-  musicBtn.dataset.on = String(m.enabled);
-  musicBtn.dataset.playing = String(m.playing);
-  musicBtn.dataset.pending = String(m.enabled && !m.playing);
-  musicBtn.setAttribute('aria-pressed', String(m.enabled));
-  const mState = musicBtn.querySelector('.mt-state'); if (mState) mState.textContent = m.enabled ? 'ON' : 'OFF';
-  if (!m.enabled) { musicBtn.title = '背景音乐：关（点击开启）'; musicBtn.setAttribute('aria-label', '打开背景音乐'); }
-  else if (m.playing) { musicBtn.title = '背景音乐：开（点击关闭）'; musicBtn.setAttribute('aria-label', '关闭背景音乐'); }
-  else { musicBtn.title = '背景音乐已开启 · 轻触或拖动画面开始播放（点按此开关也可开始）'; musicBtn.setAttribute('aria-label', '背景音乐已开启，等待首次交互播放；点按开始'); }
-
-  sfxBtn.dataset.on = String(s.enabled);
-  sfxBtn.dataset.playing = String(s.active);
-  sfxBtn.dataset.pending = String(s.enabled && !s.active);
-  sfxBtn.setAttribute('aria-pressed', String(s.enabled));
-  const sState = sfxBtn.querySelector('.mt-state'); if (sState) sState.textContent = s.enabled ? 'ON' : 'OFF';
-  if (!s.enabled) { sfxBtn.title = '环境音效：关（点击开启）'; sfxBtn.setAttribute('aria-label', '打开环境音效'); }
-  else if (s.active) { sfxBtn.title = '环境音效：开（点击关闭）'; sfxBtn.setAttribute('aria-label', '关闭环境音效'); }
-  else { sfxBtn.title = '环境音效已开启 · 轻触或拖动画面开始播放（点按此开关也可开始）'; sfxBtn.setAttribute('aria-label', '环境音效已开启，等待首次交互播放；点按开始'); }
+function syncMusicUI(st) {
+  const on = !!st.enabled, playing = !!st.playing;
+  musicBtn.dataset.on = String(on);
+  musicBtn.dataset.playing = String(playing);
+  musicBtn.dataset.pending = String(on && !playing);
+  musicBtn.setAttribute('aria-pressed', String(on));
+  const stateEl = musicBtn.querySelector('.mt-state');
+  if (stateEl) stateEl.textContent = on ? 'ON' : 'OFF';
+  if (!on) {
+    musicBtn.title = '背景音乐：关（点击开启）';
+    musicBtn.setAttribute('aria-label', '打开背景音乐');
+  } else if (playing) {
+    musicBtn.title = '背景音乐：开（点击关闭）';
+    musicBtn.setAttribute('aria-label', '关闭背景音乐');
+  } else {
+    musicBtn.title = '背景音乐已开启 · 轻触或拖动画面开始播放（点按此开关也可开始）';
+    musicBtn.setAttribute('aria-label', '背景音乐已开启，等待首次交互播放；点按开始');
+  }
 }
-const audio = createAudio({ onChange: syncAudioUI });
-syncAudioUI(audio.state());
+const music = createMusic({ onChange: syncMusicUI });
+syncMusicUI(music.state());
 let unlockInFlight = null;
 function requestUnlock() {
-  if (!unlockInFlight) unlockInFlight = audio.unlock().finally(() => { unlockInFlight = null; });
+  if (!unlockInFlight) unlockInFlight = music.unlock().finally(() => { unlockInFlight = null; });
   return unlockInFlight;
 }
 musicBtn.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
-  const m = audio.state().music;
-  if (m.enabled && !m.playing) requestUnlock(); else audio.toggleMusic();
-});
-sfxBtn.addEventListener('click', (e) => {
-  e.preventDefault(); e.stopPropagation();
-  const s = audio.state().sfx;
-  if (s.enabled && !s.active) requestUnlock(); else audio.toggleSfx();
+  const st = music.state();
+  // first tap while pending starts playback instead of muting a silent channel
+  if (st.enabled && !st.playing) requestUnlock(); else music.toggle();
 });
 function gestureUnlock(e) {
-  if (e && e.target && e.target.closest && e.target.closest('#sound-controls')) return;
+  if (e && e.target && e.target.closest && e.target.closest('#music-toggle')) return;
   requestUnlock();
 }
 for (const evName of ['pointerdown', 'pointerup', 'touchend', 'click', 'wheel']) {
   window.addEventListener(evName, gestureUnlock, { capture: true, passive: true });
 }
 window.addEventListener('keydown', (e) => {
-  if (e.target && e.target.closest && e.target.closest('#sound-controls')) return;
+  if (e.target && e.target.closest && e.target.closest('#music-toggle')) return;
   requestUnlock();
 }, { capture: true });
 // WeChat's webview sometimes lets audio start only after its JS bridge is ready.
 function wechatAudioKick() {
-  const st = audio.state();
-  if ((st.music.enabled && !st.music.playing) || (st.sfx.enabled && !st.sfx.active)) requestUnlock();
+  if (music.state().pending) requestUnlock();
 }
 document.addEventListener('WeixinJSBridgeReady', wechatAudioKick, false);
 try {
@@ -357,7 +349,6 @@ let debugJump = null;
 let frames = 0, fpsAccum = 0, fpsTimer = 0, measuredFps = 0;
 const state = { ready: false, firstFrameAt: 0 };
 let resetAnim = null;
-const _camRight = new THREE.Vector3(), _toTrain = new THREE.Vector3();
 
 function step(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
@@ -410,22 +401,6 @@ function step(now) {
   controls.target.y = clamp(controls.target.y, -0.8, 5.2);
   controls.target.z = clamp(controls.target.z, -5.5, 5.5);
   controls.update();
-
-  // sound effects follow the same timeline; pan the train by where it sits on screen
-  const gateMoving = (tl.T >= 4.2 && tl.T < 6.9) || (tl.T >= 13.5 && tl.T < 16.1);
-  const gateDir = (tl.T >= 4.2 && tl.T < 6.9) ? -1 : ((tl.T >= 13.5 && tl.T < 16.1) ? 1 : 0);
-  let trainPan = 0;
-  if (tl.trainActive) {
-    camera.updateMatrixWorld();
-    const tw = rfToWorld(trainT, 0.8, 0);
-    _camRight.setFromMatrixColumn(camera.matrixWorld, 0);
-    _toTrain.subVectors(tw, camera.position); _toTrain.y = 0; _toTrain.normalize();
-    trainPan = clamp(_toTrain.dot(_camRight) * 1.25, -0.75, 0.75);
-  }
-  audio.updateSfx(t, dt, {
-    warn: tl.warn, gate: tl.gate, gateMoving, gateDir,
-    trainActive: tl.trainActive, trainT, frontT: trainT + 4.9, trainPan,
-  });
 
   // subtle exposure deepening as the lamps come up
   renderer.toneMappingExposure = lerp(1.06, 1.0, smoothstep(0.2, 1.0, tl.dusk));
@@ -480,12 +455,8 @@ window.__diorama = {
     controls.target.copy(tar); controls.update();
   },
   reset() { camera.position.copy(homePos()); controls.target.copy(HOME.target); controls.update(); },
-  audioState() { return audio.state(); },
-  musicState() { const s = audio.state(); return { ...s.music, started: s.started, ctxState: s.ctxState }; },
-  sfxState() { const s = audio.state(); return { ...s.sfx, started: s.started, ctxState: s.ctxState }; },
-  musicToggle() { return audio.toggleMusic(); },
-  sfxToggle() { return audio.toggleSfx(); },
-  sfxCounts() { return audio.sfxCounts(); },
+  musicState() { return music.state(); },
+  musicToggle() { return music.toggle(); },
   musicTest(sec = 22) { return renderMusicStats(sec); },
   renderer, scene, camera, controls,
 };

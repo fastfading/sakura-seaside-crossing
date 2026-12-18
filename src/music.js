@@ -4,8 +4,6 @@
 // warm pad, soft bass, a breath of surf and occasional glass wind chimes.
 // ------------------------------------------------------------------------------
 
-import { createSfx } from './sfx.js';
-
 const BPM = 76;
 const BEAT = 60 / BPM;
 const EIGHTH = BEAT / 2;
@@ -142,12 +140,8 @@ function buildGraph(ctx) {
   const dry = ctx.createGain(); dry.gain.value = 0.94; dry.connect(master);
   const reverb = ctx.createConvolver(); reverb.buffer = makeImpulse(ctx);
   const wet = ctx.createGain(); wet.gain.value = 0.36; reverb.connect(wet); wet.connect(master);
-  // independent SFX bus feeding the same compressor and receiving the same hall tail
-  const sfxMaster = ctx.createGain(); sfxMaster.gain.value = 0.0001; sfxMaster.connect(comp);
-  const sfxDry = ctx.createGain(); sfxDry.gain.value = 0.94; sfxDry.connect(sfxMaster);
-  const sfxWet = ctx.createGain(); sfxWet.gain.value = 0.34; reverb.connect(sfxWet); sfxWet.connect(sfxMaster);
   const ocean = startOcean(ctx, dry, reverb);
-  return { comp, master, dry, reverb, wet, ocean, waves: makeWaves(ctx), sfx: { master: sfxMaster, dry: sfxDry } };
+  return { comp, master, dry, reverb, wet, ocean, waves: makeWaves(ctx) };
 }
 
 function output(ctx, graph, pan = 0, wet = 0.25) {
@@ -312,40 +306,21 @@ export async function renderMusicStats(seconds = 22) {
   return { seconds, peak: +peak.toFixed(3), rms: +Math.sqrt(sum / Math.max(1, count)).toFixed(4), rmsPerSec };
 }
 
-// ---- realtime controller: music + level-crossing SFX share one context --------
-export function createAudio(opts = {}) {
+// ---- realtime controller -------------------------------------------------------
+export function createMusic(opts = {}) {
   const onChange = opts.onChange || (() => {});
-  const SFX_KEY = 'sakura-crossing-sfx';
-  let musicEnabled = true, sfxEnabled = true;
-  try {
-    musicEnabled = localStorage.getItem(STORAGE_KEY) !== '0';
-    sfxEnabled = localStorage.getItem(SFX_KEY) !== '0';
-  } catch (e) { /* file:// or privacy mode */ }
+  let enabled = true;
+  try { if (window.localStorage && localStorage.getItem(STORAGE_KEY) === '0') enabled = false; } catch (e) { /* file:// / privacy mode */ }
   let ctx = null, graph = null, timer = null, suspendTimer = null;
-  let started = false, musicPlaying = false, sfxActive = false, barIdx = 0, nextBarTime = 0;
-  const sfx = createSfx();
+  let started = false, playing = false, barIdx = 0, nextBarTime = 0;
 
-  function hasEnabled() { return musicEnabled || sfxEnabled; }
   function state() {
-    return {
-      started,
-      ctxState: ctx ? ctx.state : 'none',
-      music: { enabled: musicEnabled, playing: musicPlaying, pending: musicEnabled && !musicPlaying },
-      sfx: { enabled: sfxEnabled, active: sfxActive, pending: sfxEnabled && !sfxActive },
-    };
+    return { enabled, started, playing, pending: enabled && !playing, ctxState: ctx ? ctx.state : 'none' };
   }
   function emit() { onChange(state()); }
-  function persist() {
-    try {
-      if (window.localStorage) {
-        localStorage.setItem(STORAGE_KEY, musicEnabled ? '1' : '0');
-        localStorage.setItem(SFX_KEY, sfxEnabled ? '1' : '0');
-      }
-    } catch (e) { /* ignore */ }
-  }
 
   function scheduleAhead() {
-    if (!ctx || !graph || !musicPlaying) return;
+    if (!ctx || !graph || !playing) return;
     if (ctx.state !== 'running') return;
     const now = ctx.currentTime;
     if (nextBarTime < now - 0.15) { nextBarTime = now + 0.06; } // recover after a throttled tab timer
@@ -374,8 +349,8 @@ export function createAudio(opts = {}) {
     } catch (e) { return false; }
   }
 
-  async function startMusic() {
-    if (musicPlaying) return true;
+  async function start() {
+    if (playing) return true;
     const ok = await ensureContext();
     if (!ok) { emit(); return false; }
     const now = ctx.currentTime;
@@ -383,7 +358,7 @@ export function createAudio(opts = {}) {
     g.cancelScheduledValues(now);
     g.setValueAtTime(Math.max(0.0001, g.value), now);
     g.linearRampToValueAtTime(DEFAULT_MASTER, now + 2.0);
-    musicPlaying = true; started = true;
+    playing = true; started = true;
     barIdx = 0; nextBarTime = now + 0.12;
     scheduleAhead();
     clearInterval(timer);
@@ -392,9 +367,16 @@ export function createAudio(opts = {}) {
     return true;
   }
 
-  function stopMusic() {
+  function scheduleSuspend() {
+    clearTimeout(suspendTimer);
+    suspendTimer = setTimeout(() => {
+      if (!enabled && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    }, 650);
+  }
+
+  function stop() {
     clearInterval(timer); timer = null;
-    musicPlaying = false;
+    playing = false;
     if (ctx && graph) {
       const now = ctx.currentTime;
       const g = graph.master.gain;
@@ -405,76 +387,31 @@ export function createAudio(opts = {}) {
     scheduleSuspend(); emit();
   }
 
-  async function startSfx() {
-    if (sfxActive) return true;
-    const ok = await ensureContext();
-    if (!ok) { emit(); return false; }
-    const now = ctx.currentTime;
-    const g = graph.sfx.master.gain;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(Math.max(0.0001, g.value), now);
-    g.linearRampToValueAtTime(1.0, now + 1.0);
-    sfxActive = true; started = true;
-    sfx.reset();
-    emit();
-    return true;
+  function persist() {
+    try { if (window.localStorage) localStorage.setItem(STORAGE_KEY, enabled ? '1' : '0'); } catch (e) { /* ignore */ }
   }
 
-  function stopSfx() {
-    sfxActive = false;
-    if (ctx && graph) {
-      const now = ctx.currentTime;
-      const g = graph.sfx.master.gain;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(Math.max(0.0001, g.value), now);
-      g.linearRampToValueAtTime(0.0001, now + 0.24);
-    }
-    scheduleSuspend(); emit();
+  async function setEnabled(v) {
+    enabled = !!v;
+    persist();
+    if (enabled) await start(); else stop();
+    return enabled;
   }
-
-  function scheduleSuspend() {
-    clearTimeout(suspendTimer);
-    suspendTimer = setTimeout(() => {
-      if (!hasEnabled() && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
-    }, 650);
-  }
-
-  async function setMusic(v) {
-    musicEnabled = !!v; persist();
-    if (musicEnabled) await startMusic(); else stopMusic();
-    return musicEnabled;
-  }
-  async function setSfx(v) {
-    sfxEnabled = !!v; persist();
-    if (sfxEnabled) await startSfx(); else stopSfx();
-    return sfxEnabled;
-  }
-  async function toggleMusic() { return setMusic(!musicEnabled); }
-  async function toggleSfx() { return setSfx(!sfxEnabled); }
+  async function toggle() { return setEnabled(!enabled); }
 
   // Called from every user gesture (and once from WeChat's bridge if present).
-  // Safe to call repeatedly: it only resumes / starts whatever is enabled but silent.
+  // Safe to call repeatedly: it only resumes / starts when still pending.
   async function unlock() {
-    if (!hasEnabled()) return state();
+    if (!enabled) return state();
     const ok = await ensureContext();
     if (!ok) { emit(); return state(); }
-    if (musicEnabled && !musicPlaying) await startMusic();
-    if (sfxEnabled && !sfxActive) await startSfx();
+    if (!playing) await start();
     return state();
   }
 
-  // Called every animation frame; the crossing SFX follow the same timeline as the 3D scene.
-  function updateSfx(simTime, dt, env) {
-    if (!sfxActive || !ctx || !graph || ctx.state !== 'running') return;
-    sfx.update(ctx, graph, simTime, dt, env);
-  }
-
   return {
-    unlock, toggleMusic, toggleSfx, setMusic, setSfx, state, updateSfx,
-    sfxCounts() { return sfx.counts(); },
-    get musicEnabled() { return musicEnabled; },
-    get musicPlaying() { return musicPlaying; },
-    get sfxEnabled() { return sfxEnabled; },
-    get sfxActive() { return sfxActive; },
+    unlock, start, stop, setEnabled, toggle, state,
+    get enabled() { return enabled; },
+    get playing() { return playing; },
   };
 }

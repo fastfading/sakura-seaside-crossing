@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>夕凪の踏切 — 樱花海岸道口</title>
-<meta name="description" content="夕凪の踏切 — a procedural cel-shaded Three.js seaside sakura railway crossing diorama with original dusk music and level-crossing sound effects." />
+<meta name="description" content="夕凪の踏切 — a procedural cel-shaded Three.js seaside sakura railway crossing diorama with an original procedural dusk soundtrack." />
 <link rel="icon" href="data:," />
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #5a4880; }
@@ -15,14 +15,10 @@
   }
   #stage { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; cursor: grab; }
 
-  /* 唯一的界面元素：右上角两个声音开关（音乐 / 音效，默认均开启） */
-  #sound-controls {
+  /* 唯一的界面元素：右上角背景音乐开关（默认开启） */
+  #music-toggle {
     position: fixed; z-index: 10;
     top: max(18px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right));
-    display: flex; align-items: center; gap: 8px; pointer-events: none;
-  }
-  .sound-btn {
-    pointer-events: auto; position: relative;
     display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
     border-radius: 999px; border: 1px solid rgba(255, 226, 188, 0.36);
     background: linear-gradient(135deg, rgba(53, 35, 71, 0.58), rgba(91, 57, 102, 0.42));
@@ -33,19 +29,18 @@
     transition: transform 0.2s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
     user-select: none; -webkit-user-select: none; touch-action: manipulation;
   }
-  .sound-btn:hover {
+  #music-toggle:hover {
     background: linear-gradient(135deg, rgba(66, 42, 83, 0.72), rgba(118, 72, 112, 0.52));
     border-color: rgba(255, 224, 170, 0.64); transform: translateY(-1px);
     box-shadow: 0 10px 28px rgba(28, 14, 44, 0.34), inset 0 1px 0 rgba(255, 240, 220, 0.24);
   }
-  .sound-btn:active { transform: translateY(0) scale(0.97); }
-  .sound-btn:focus-visible { outline: 2px solid #ffd898; outline-offset: 3px; }
-  .sound-btn[data-pending="true"] { animation: pendingGlow 2.3s ease-in-out infinite; }
+  #music-toggle:active { transform: translateY(0) scale(0.97); }
+  #music-toggle:focus-visible { outline: 2px solid #ffd898; outline-offset: 3px; }
+  #music-toggle[data-pending="true"] { animation: pendingGlow 2.3s ease-in-out infinite; }
   @keyframes pendingGlow {
     0%, 100% { box-shadow: 0 8px 24px rgba(28, 14, 44, 0.28), inset 0 1px 0 rgba(255, 240, 220, 0.18), 0 0 0 0 rgba(255, 216, 150, 0); }
     50% { box-shadow: 0 8px 24px rgba(28, 14, 44, 0.28), inset 0 1px 0 rgba(255, 240, 220, 0.18), 0 0 0 5px rgba(255, 216, 150, 0.16); }
   }
-
   .eq { display: flex; align-items: flex-end; justify-content: center; gap: 2.6px; width: 18px; height: 16px; flex: none; }
   .eq i {
     display: block; width: 2.8px; height: 100%; border-radius: 2px;
@@ -61,15 +56,6 @@
   @keyframes eqPulse {
     0% { transform: scaleY(0.26); } 32% { transform: scaleY(1); } 64% { transform: scaleY(0.48); } 100% { transform: scaleY(0.78); }
   }
-
-  .spk { display: flex; align-items: center; justify-content: center; width: 18px; height: 16px; flex: none; color: #c8f1ea; }
-  .spk svg { display: block; overflow: visible; }
-  .spk .w1, .spk .w2 { opacity: 0.22; transition: opacity 0.25s ease; }
-  #sfx-toggle[data-on="true"] .spk { color: #c8f1ea; }
-  #sfx-toggle[data-on="true"][data-playing="true"] .spk .w1 { animation: wavePulse 1.4s ease-in-out infinite; }
-  #sfx-toggle[data-on="true"][data-playing="true"] .spk .w2 { animation: wavePulse 1.4s ease-in-out 0.35s infinite; }
-  @keyframes wavePulse { 0%, 100% { opacity: 0.22; } 50% { opacity: 1; } }
-
   .mt-text { transform: translateY(0.5px); white-space: nowrap; }
   .mt-state {
     min-width: 30px; padding: 4px 6px; border-radius: 999px; text-align: center;
@@ -77,51 +63,29 @@
     background: rgba(255, 210, 138, 0.2); color: #ffe1ad; box-shadow: inset 0 0 0 1px rgba(255, 210, 138, 0.16);
     transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
   }
-  #sfx-toggle[data-on="true"] .mt-state { background: rgba(150, 224, 216, 0.18); color: #c8f2ec; box-shadow: inset 0 0 0 1px rgba(150, 224, 216, 0.16); }
-  #sfx-toggle[data-on="true"] { border-color: rgba(168, 228, 220, 0.34); }
-  #sfx-toggle[data-on="true"]:hover { border-color: rgba(190, 240, 232, 0.65); }
-
-  .sound-btn[data-on="false"] {
+  #music-toggle[data-on="false"] {
     color: rgba(255, 236, 220, 0.74); border-color: rgba(255, 226, 188, 0.2);
     background: linear-gradient(135deg, rgba(48, 34, 64, 0.46), rgba(68, 48, 82, 0.36));
   }
-  .sound-btn[data-on="false"] .mt-state { background: rgba(220, 200, 230, 0.12); color: rgba(255, 235, 225, 0.62); box-shadow: none; }
   #music-toggle[data-on="false"] .eq i { animation: none; transform: scaleY(0.24); opacity: 0.36; background: #cbb8cf; }
-  #sfx-toggle[data-on="false"] .spk { color: #cbb8cf; opacity: 0.5; }
-  #sfx-toggle[data-on="false"] .spk .w1, #sfx-toggle[data-on="false"] .spk .w2 { opacity: 0; }
-
+  #music-toggle[data-on="false"] .mt-state { background: rgba(220, 200, 230, 0.12); color: rgba(255, 235, 225, 0.62); box-shadow: none; }
   @media (max-width: 600px) {
-    #sound-controls { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); gap: 6px; }
-    .sound-btn { height: 36px; padding: 0 10px; gap: 6px; font-size: 12px; }
+    #music-toggle { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); height: 36px; padding: 0 10px; gap: 6px; font-size: 12px; }
     .eq { width: 16px; height: 14px; gap: 2.2px; }
-    .spk { width: 16px; height: 14px; }
     .mt-state { min-width: 27px; padding: 3px 5px; font-size: 9px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .eq i, .spk .w1, .spk .w2, .sound-btn[data-pending="true"] { animation: none !important; }
+    .eq i, #music-toggle[data-pending="true"] { animation: none !important; }
   }
 </style>
 </head>
 <body>
 <canvas id="stage"></canvas>
-<div id="sound-controls" role="group" aria-label="声音开关">
-  <button id="music-toggle" class="sound-btn" type="button" aria-pressed="true" aria-label="背景音乐开关" data-on="true" data-playing="false" data-pending="true" title="背景音乐：开">
-    <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    <span class="mt-text">音乐</span>
-    <span class="mt-state" aria-hidden="true">ON</span>
-  </button>
-  <button id="sfx-toggle" class="sound-btn" type="button" aria-pressed="true" aria-label="环境音效开关" data-on="true" data-playing="false" data-pending="true" title="环境音效：开">
-    <span class="spk" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 9.5h3.4L11.8 5.8v12.4L7.4 14.5H4z" fill="currentColor" fill-opacity="0.22"/>
-        <path class="w1" d="M14.8 9.2a4.2 4.2 0 0 1 0 5.6"/>
-        <path class="w2" d="M17.6 6.6a7.8 7.8 0 0 1 0 10.8"/>
-      </svg>
-    </span>
-    <span class="mt-text">音效</span>
-    <span class="mt-state" aria-hidden="true">ON</span>
-  </button>
-</div>
+<button id="music-toggle" type="button" aria-pressed="true" aria-label="背景音乐开关" data-on="true" data-playing="false" data-pending="true" title="背景音乐：开">
+  <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <span class="mt-text">音乐</span>
+  <span class="mt-state" aria-hidden="true">ON</span>
+</button>
 <script src="__APP_SCRIPT__"></script>
 </body>
 </html>
