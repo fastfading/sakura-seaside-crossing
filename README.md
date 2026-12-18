@@ -122,7 +122,7 @@ npm run verify:offline           # file:// 离线单文件 + 手机竖屏检查 
 Chromium / Chrome（macOS，Metal）实测：
 
 - **无 UI**：页面 DOM 只有 `CANVAS#stage` 与 `SCRIPT`，`body.innerText` 为空。
-- **离线单文件**：`file://…/web/index.html` 在完全离线上下文中加载，网络请求仅该文件本身；0 个 console error / pageerror。
+- **离线单文件**：`file://…/web/index.html` 在完全离线上下文中加载，网络请求仅该文件本身；0 个 console error / warning / pageerror。
 - **真实鼠标交互**：左键拖动（相机位移 > 23 单位）、滚轮缩放（距离 32.2 → 23.7）、右键平移（目标点移动 1.13）、双击复位（偏差 0.003）、`R` 键复位均正常。
 - **时间线**：预警、降闸中、列车通过、升闸中、空闲五个时刻的 `warn / gate / trainActive / cycleT` 状态均符合预期。
 - **性能**：1920×1200 下约 58–60 fps（headless Chrome 仍稳定 58+ fps），约 114 万三角面 / 3100 draw call；`?quality=low` 会降低阴影分辨率与像素比。

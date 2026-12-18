@@ -91,13 +91,15 @@ export const toonGradientSoft = makeGradient([96, 136, 178, 220, 255]);
 
 const toonCache = new Map();
 export function toon(color, opts = {}) {
-  const useCache = opts.cache !== false && !opts.map && !opts.emissiveMap;
-  const key = useCache ? color + '|' + JSON.stringify(opts) : null;
+  // 'soft' picks the softer gradient palette; neither helper option must reach three.js
+  const { soft = false, cache = true, ...rest } = opts;
+  const useCache = cache !== false && !rest.map && !rest.emissiveMap && !rest.transparent;
+  const key = useCache ? color + '|' + (soft ? 's' : 'h') + '|' + JSON.stringify(rest) : null;
   if (useCache && toonCache.has(key)) return toonCache.get(key);
   const mat = new THREE.MeshToonMaterial({
     color,
-    gradientMap: opts.soft ? toonGradientSoft : toonGradient,
-    ...opts,
+    gradientMap: soft ? toonGradientSoft : toonGradient,
+    ...rest,
   });
   if (useCache) toonCache.set(key, mat);
   return mat;

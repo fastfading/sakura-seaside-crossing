@@ -13,9 +13,10 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1200 }, deviceScaleFactor: 1 });
 const errors = [];
+const warnings = [];
 const failedReq = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-page.on('console', (msg) => { if (msg.type() === 'error') errors.push('console: ' + msg.text()); });
+page.on('console', (msg) => { if (msg.type() === 'error') errors.push('console: ' + msg.text()); if (msg.type() === 'warning') warnings.push(msg.text()); });
 page.on('requestfailed', (req) => failedReq.push(req.url() + ' ' + (req.failure()?.errorText || '')));
 const requests = [];
 page.on('request', (req) => requests.push(req.url()));
@@ -119,6 +120,7 @@ const result = {
   requests,
   failedReq,
   errors,
+  warnings,
 };
 fs.writeFileSync(path.join(OUT, 'verify-report.json'), JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
